@@ -1,0 +1,355 @@
+{% extends "base.html" %}
+{% block title %}Confronta ETF — ETF Screener Pro{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Confronta ETF</h1>
+    <span class="subtitle">Analisi side-by-side dei punteggi per parametro</span>
+</div>
+
+<!-- Search & Select -->
+<div class="filter-panel mb-3">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-5">
+            <label>Cerca ETF da aggiungere</label>
+            <input type="text" id="searchInput" class="form-control form-control-sm"
+                   placeholder="Digita ISIN o nome (min 2 caratteri)..." autocomplete="off">
+            <div id="searchResults" class="list-group position-absolute shadow-sm" style="z-index:100; max-height:300px; overflow-y:auto; display:none; width: calc(100% - 2rem);"></div>
+        </div>
+        <div class="col-md-5">
+            <label>ETF selezionati</label>
+            <div id="selectedTags" class="d-flex flex-wrap gap-1" style="min-height:32px">
+                <span class="text-muted" style="font-size:0.85rem" id="noSelection">Nessun ETF selezionato</span>
+            </div>
+        </div>
+        <div class="col-md-2">
+            <button class="btn btn-primary btn-sm w-100" id="btnRunCompare" onclick="runCompare()" disabled>
+                Confronta
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Comparison Results -->
+<div id="comparisonArea" style="display:none">
+    <div class="d-flex justify-content-end mb-3">
+        <button class="btn btn-sm btn-outline-primary" id="btnReportCompare" onclick="openCompareReport()">↓ Genera Report PDF</button>
+    </div>
+    <!-- Radar Chart -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">Radar — Punteggi per Parametro</div>
+                <div class="card-body">
+                    <div style="height:380px; position:relative">
+                        <canvas id="radarChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">Score Complessivi a Confronto</div>
+                <div class="card-body">
+                    <div style="height:380px; position:relative">
+                        <canvas id="barChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Side-by-side Table -->
+    <div class="card mb-4">
+        <div class="card-header">Tabella Comparativa Dettagliata</div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered mb-0" id="compareTable">
+                    <!-- Dynamically populated -->
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let compareISINs = new Set();
+let radarChartInstance = null;
+let barChartInstance = null;
+
+const COMPARE_COLORS = [
+    'rgba(59, 130, 246, 0.8)',
+    'rgba(239, 68, 68, 0.8)',
+    'rgba(16, 185, 129, 0.8)',
+    'rgba(245, 158, 11, 0.8)',
+    'rgba(139, 92, 246, 0.8)',
+    'rgba(20, 184, 166, 0.8)',
+];
+const COMPARE_BG = [
+    'rgba(59, 130, 246, 0.15)',
+    'rgba(239, 68, 68, 0.15)',
+    'rgba(16, 185, 129, 0.15)',
+    'rgba(245, 158, 11, 0.15)',
+    'rgba(139, 92, 246, 0.15)',
+    'rgba(20, 184, 166, 0.15)',
+];
+
+// Parse URL params for pre-selected ISINs
+const urlParams = new URLSearchParams(window.location.search);
+const preIsins = urlParams.get('isins');
+if (preIsins) {
+    preIsins.split(',').forEach(isin => {
+        if (isin.trim()) {
+            compareISINs.add(isin.trim());
+            addTag(isin.trim(), isin.trim());
+        }
+    });
+    updateBtnState();
+    if (compareISINs.size >= 2) runCompare();
+}
+
+// Search autocomplete
+let searchTimeout;
+document.getElementById('searchInput').addEventListener('input', function() {
+    clearTimeout(searchTimeout);
+    const q = this.value.trim();
+    if (q.length < 2) {
+        document.getElementById('searchResults').style.display = 'none';
+        return;
+    }
+    searchTimeout = setTimeout(() => {
+        fetch('/api/search?q=' + encodeURIComponent(q))
+            .then(r => r.json())
+            .then(results => {
+                const container = document.getElementById('searchResults');
+                container.innerHTML = '';
+                if (results.length === 0) {
+                    container.innerHTML = '<div class="list-group-item text-muted">Nessun risultato</div>';
+                } else {
+                    results.forEach(r => {
+                        const item = document.createElement('button');
+                        item.className = 'list-group-item list-group-item-action py-1';
+                        item.innerHTML = `
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <span class="mono" style="font-size:0.78rem; color:#64748b">${r.ISIN}</span>
+                                    <span style="font-size:0.85rem; margin-left:0.5rem">${r.NOME || ''}</span>
+                                </div>
+                                <span class="score-badge ${r.SCORE_FINALE >= 8 ? 'score-high' : r.SCORE_FINALE >= 4 ? 'score-mid' : 'score-low'}" style="font-size:0.75rem">
+                                    ${r.SCORE_FINALE != null ? r.SCORE_FINALE.toFixed(2) : '—'}
+                                </span>
+                            </div>
+                            <div style="font-size:0.72rem; color:#94a3b8">${r.CATEGORIA || ''}</div>
+                        `;
+                        item.onclick = () => {
+                            selectETF(r.ISIN, r.NOME);
+                            container.style.display = 'none';
+                            document.getElementById('searchInput').value = '';
+                        };
+                        container.appendChild(item);
+                    });
+                }
+                container.style.display = 'block';
+            });
+    }, 250);
+});
+
+// Close search on outside click
+document.addEventListener('click', function(e) {
+    if (!e.target.closest('#searchInput') && !e.target.closest('#searchResults')) {
+        document.getElementById('searchResults').style.display = 'none';
+    }
+});
+
+function selectETF(isin, name) {
+    if (compareISINs.has(isin)) return;
+    compareISINs.add(isin);
+    addTag(isin, name || isin);
+    updateBtnState();
+}
+
+function addTag(isin, label) {
+    document.getElementById('noSelection').style.display = 'none';
+    const tag = document.createElement('span');
+    tag.className = 'badge bg-primary d-flex align-items-center gap-1';
+    tag.id = 'tag-' + isin;
+    tag.style.fontSize = '0.8rem';
+    tag.innerHTML = `
+        ${label.length > 40 ? label.substring(0,40)+'…' : label}
+        <button type="button" class="btn-close btn-close-white" style="font-size:0.5rem" onclick="removeETF('${isin}')"></button>
+    `;
+    document.getElementById('selectedTags').appendChild(tag);
+}
+
+function removeETF(isin) {
+    compareISINs.delete(isin);
+    const tag = document.getElementById('tag-' + isin);
+    if (tag) tag.remove();
+    if (compareISINs.size === 0) {
+        document.getElementById('noSelection').style.display = 'inline';
+    }
+    updateBtnState();
+}
+
+function updateBtnState() {
+    document.getElementById('btnRunCompare').disabled = compareISINs.size < 2;
+}
+
+function runCompare() {
+    const isins = Array.from(compareISINs);
+    fetch('/api/compare', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isins: isins })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.error) { alert(data.error); return; }
+        renderComparison(data);
+        document.getElementById('comparisonArea').style.display = 'block';
+    });
+}
+
+function renderComparison(etfs) {
+    // --- RADAR CHART ---
+    const radarLabels = ['P_TD', 'P_TE_1Y', 'P_TE_3Y', 'P_SPREAD', 'P_REPLICA', 'P_AUM', 'P_COMM'];
+    const radarNames = ['Track. Diff.', 'TE 1Y', 'TE 3Y', 'Spread', 'Replica', 'AUM', 'Commissioni'];
+
+    const radarDatasets = etfs.map((etf, i) => ({
+        label: etf.NOME ? (etf.NOME.length > 30 ? etf.NOME.substring(0,30)+'…' : etf.NOME) : etf.ISIN,
+        data: radarLabels.map(k => etf[k] != null ? etf[k] : 0),
+        borderColor: COMPARE_COLORS[i % COMPARE_COLORS.length],
+        backgroundColor: COMPARE_BG[i % COMPARE_BG.length],
+        borderWidth: 2,
+        pointRadius: 4,
+        pointHoverRadius: 6,
+    }));
+
+    if (radarChartInstance) radarChartInstance.destroy();
+    radarChartInstance = new Chart(document.getElementById('radarChart'), {
+        type: 'radar',
+        data: { labels: radarNames, datasets: radarDatasets },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                r: {
+                    min: 0, max: 10,
+                    ticks: { stepSize: 2, font: { size: 10 } },
+                    pointLabels: { font: { size: 11, weight: '500' } },
+                    grid: { color: 'rgba(0,0,0,0.06)' },
+                }
+            },
+            plugins: {
+                legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } }
+            }
+        }
+    });
+
+    // --- BAR CHART ---
+    const barLabels = ['Score Finale', 'Score Globale', 'Score Categoria'];
+    const barKeys = ['SCORE_FINALE', 'SCORE_GLOBALE', 'SCORE_CATEGORIA'];
+
+    const barDatasets = etfs.map((etf, i) => ({
+        label: etf.NOME ? (etf.NOME.length > 25 ? etf.NOME.substring(0,25)+'…' : etf.NOME) : etf.ISIN,
+        data: barKeys.map(k => etf[k] != null ? etf[k] : 0),
+        backgroundColor: COMPARE_COLORS[i % COMPARE_COLORS.length],
+        borderRadius: 3,
+    }));
+
+    if (barChartInstance) barChartInstance.destroy();
+    barChartInstance = new Chart(document.getElementById('barChart'), {
+        type: 'bar',
+        data: { labels: barLabels, datasets: barDatasets },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: { min: 0, max: 10, grid: { color: '#f1f5f9' } },
+                x: { grid: { display: false } }
+            },
+            plugins: {
+                legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } }
+            }
+        }
+    });
+
+    // --- COMPARISON TABLE ---
+    const rows = [
+        { label: 'ISIN', key: 'ISIN', fmt: 'text' },
+        { label: 'Categoria', key: 'CATEGORIA', fmt: 'text' },
+        { label: 'Asset Class', key: 'ASSET_CLASS', fmt: 'text' },
+        { label: 'Score Finale', key: 'SCORE_FINALE', fmt: 'score' },
+        { label: 'Score Globale', key: 'SCORE_GLOBALE', fmt: 'num2' },
+        { label: 'Score Categoria', key: 'SCORE_CATEGORIA', fmt: 'num2' },
+        { label: 'Rating', key: 'SCORE_BAND', fmt: 'band' },
+        { label: 'TER %', key: 'TER', fmt: 'pct' },
+        { label: 'AUM M€', key: 'AUM_MLN', fmt: 'num1' },
+        { label: 'Spread', key: 'SPREAD', fmt: 'num4' },
+        { label: 'Tracking Diff.', key: 'TRACKING_DIFF', fmt: 'num4' },
+        { label: 'TE 1Y', key: 'TE_1Y', fmt: 'num4' },
+        { label: 'TE 3Y', key: 'TE_3Y', fmt: 'num4' },
+        { label: 'Distribuzione', key: 'DISTRIBUZIONE', fmt: 'text' },
+        { label: 'Replica', key: 'REPLICA_METHOD', fmt: 'text' },
+        { label: '', key: 'divider', fmt: 'divider' },
+        { label: 'Punteggio TD', key: 'P_TD', fmt: 'score_sub' },
+        { label: 'Punteggio TE', key: 'P_TE', fmt: 'score_sub' },
+        { label: 'Punteggio TE 1Y', key: 'P_TE_1Y', fmt: 'score_sub' },
+        { label: 'Punteggio TE 3Y', key: 'P_TE_3Y', fmt: 'score_sub' },
+        { label: 'Punteggio Spread', key: 'P_SPREAD', fmt: 'score_sub' },
+        { label: 'Punteggio Replica', key: 'P_REPLICA', fmt: 'score_sub' },
+        { label: 'Punteggio AUM', key: 'P_AUM', fmt: 'score_sub' },
+        { label: 'Punteggio Comm.', key: 'P_COMM', fmt: 'score_sub' },
+    ];
+
+    let html = '<thead><tr><th style="width:180px; font-size:0.75rem">Parametro</th>';
+    etfs.forEach((etf, i) => {
+        html += `<th class="text-center" style="font-size:0.8rem; border-bottom: 3px solid ${COMPARE_COLORS[i % COMPARE_COLORS.length]}">
+            <a href="/etf/${etf.ISIN}" class="etf-name-link">${etf.NOME ? (etf.NOME.length > 30 ? etf.NOME.substring(0,30)+'…' : etf.NOME) : etf.ISIN}</a>
+        </th>`;
+    });
+    html += '</tr></thead><tbody>';
+
+    rows.forEach(row => {
+        if (row.fmt === 'divider') {
+            html += `<tr><td colspan="${etfs.length + 1}" style="background:var(--slate-100); font-weight:600; font-size:0.75rem; text-transform:uppercase; letter-spacing:0.5px; color:var(--slate-500); padding:0.5rem 1rem">Punteggi per Parametro (0-10)</td></tr>`;
+            return;
+        }
+        html += `<tr><td style="font-weight:500; font-size:0.82rem; color:var(--slate-600)">${row.label}</td>`;
+        etfs.forEach(etf => {
+            const val = etf[row.key];
+            let cell = '—';
+            if (val !== null && val !== undefined) {
+                switch(row.fmt) {
+                    case 'score': cell = formatScore(val); break;
+                    case 'score_sub':
+                        const v = parseFloat(val);
+                        const bg = v >= 7 ? '#ecfdf5' : v >= 4 ? '#fffbeb' : '#fef2f2';
+                        const tc = v >= 7 ? '#065f46' : v >= 4 ? '#92400e' : '#991b1b';
+                        cell = `<span class="mono" style="background:${bg}; color:${tc}; padding:2px 6px; border-radius:3px; font-size:0.82rem">${v.toFixed(1)}</span>`;
+                        break;
+                    case 'num2': cell = `<span class="mono">${parseFloat(val).toFixed(2)}</span>`; break;
+                    case 'num1': cell = `<span class="mono">${parseFloat(val).toFixed(1)}</span>`; break;
+                    case 'num4': cell = `<span class="mono">${parseFloat(val).toFixed(4)}</span>`; break;
+                    case 'pct': cell = `<span class="mono">${parseFloat(val).toFixed(2)}%</span>`; break;
+                    case 'band': cell = bandBadge(val); break;
+                    default: cell = val;
+                }
+            }
+            html += `<td class="text-center">${cell}</td>`;
+        });
+        html += '</tr>';
+    });
+
+    html += '</tbody>';
+    document.getElementById('compareTable').innerHTML = html;
+}
+
+function openCompareReport() {
+    const isins = Array.from(compareISINs).join(',');
+    window.open('/report/compare?isins=' + encodeURIComponent(isins), '_blank');
+}
+</script>
+{% endblock %}

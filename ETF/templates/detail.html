@@ -1,0 +1,389 @@
+{% extends "base.html" %}
+{% block title %}{{ etf.NOME }} — ETF Screener Pro{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-start">
+    <div>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb mb-1" style="font-size:0.8rem">
+                <li class="breadcrumb-item"><a href="/screener" onclick="return true;">← Screener</a></li>
+                <li class="breadcrumb-item active">{{ etf.ISIN }}</li>
+            </ol>
+        </nav>
+        <h1 style="font-size:1.3rem">{{ etf.NOME }}</h1>
+        <span class="subtitle">
+            <span class="mono">{{ etf.ISIN }}</span> &mdash;
+            <span class="badge bg-light text-dark border">{{ etf.CATEGORIA }}</span>
+            <span class="badge bg-light text-dark border">{{ etf.ASSET_CLASS }}</span>
+        </span>
+    </div>
+    <a href="/report/etf/{{ etf.ISIN }}" target="_blank" class="btn btn-sm btn-outline-primary mt-3">
+        ↓ Genera Report PDF
+    </a>
+</div>
+
+<!-- Score Summary -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-2">
+        <div class="card kpi-card" style="border-left-color: {% if etf.SCORE_FINALE is not none and etf.SCORE_FINALE >= 8 %}var(--score-high){% elif etf.SCORE_FINALE is not none and etf.SCORE_FINALE >= 4 %}var(--score-mid){% else %}var(--score-low){% endif %}">
+            <div class="kpi-label">Score Finale</div>
+            <div class="kpi-value">{{ "%.2f"|format(etf.SCORE_FINALE) if etf.SCORE_FINALE is not none else '—' }}</div>
+            <div class="kpi-sub">{{ etf.SCORE_BAND }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-2">
+        <div class="card kpi-card">
+            <div class="kpi-label">Score Globale</div>
+            <div class="kpi-value">{{ "%.2f"|format(etf.SCORE_GLOBALE) if etf.SCORE_GLOBALE is not none else '—' }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-2">
+        <div class="card kpi-card">
+            <div class="kpi-label">Score Categoria</div>
+            <div class="kpi-value">{{ "%.2f"|format(etf.SCORE_CATEGORIA) if etf.SCORE_CATEGORIA is not none else '—' }}</div>
+            <div class="kpi-sub">su {{ etf.N_ETF_CATEGORIA }} ETF nella cat.</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-2">
+        <div class="card kpi-card" style="border-left-color: var(--score-mid)">
+            <div class="kpi-label">TER</div>
+            <div class="kpi-value">{{ "%.2f"|format(etf.TER) if etf.TER is not none else '—' }}%</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-2">
+        <div class="card kpi-card">
+            <div class="kpi-label">AUM</div>
+            <div class="kpi-value">{{ "%.1f"|format(etf.AUM_MLN) if etf.AUM_MLN is not none else '—' }}M</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-2">
+        <div class="card kpi-card">
+            <div class="kpi-label">Spread</div>
+            <div class="kpi-value">{{ "%.4f"|format(etf.SPREAD) if etf.SPREAD is not none else '—' }}</div>
+        </div>
+    </div>
+</div>
+
+<!-- Charts and Details -->
+<div class="row g-3 mb-4">
+    <div class="col-md-5">
+        <div class="card">
+            <div class="card-header">Punteggi per Parametro</div>
+            <div class="card-body">
+                <canvas id="detailRadar" style="height:320px"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-7">
+        <div class="card">
+            <div class="card-header">Dettagli e Metriche</div>
+            <div class="card-body p-0">
+                <table class="table table-sm mb-0">
+                    <tbody>
+                        <tr><td class="text-muted" style="width:200px">ISIN</td><td class="mono">{{ etf.ISIN }}</td></tr>
+                        <tr><td class="text-muted">Categoria</td><td>{{ etf.CATEGORIA }}</td></tr>
+                        <tr><td class="text-muted">Asset Class</td><td>{{ etf.ASSET_CLASS }}</td></tr>
+                        <tr><td class="text-muted">Distribuzione</td><td>{{ etf.DISTRIBUZIONE or '—' }}</td></tr>
+                        <tr><td class="text-muted">Replica</td><td>{{ etf.REPLICA_METHOD or '—' }}</td></tr>
+                        <tr><td class="text-muted">Tracking Difference</td><td class="mono">{{ "%.6f"|format(etf.TRACKING_DIFF) if etf.TRACKING_DIFF is not none else '—' }}</td></tr>
+                        <tr><td class="text-muted">Tracking Error 1Y</td><td class="mono">{{ "%.6f"|format(etf.TE_1Y) if etf.TE_1Y is not none else '—' }}</td></tr>
+                        <tr><td class="text-muted">Tracking Error 3Y</td><td class="mono">{{ "%.6f"|format(etf.TE_3Y) if etf.TE_3Y is not none else '—' }}</td></tr>
+                        <tr><td class="text-muted">TER</td><td class="mono">{{ "%.2f"|format(etf.TER) if etf.TER is not none else '—' }}%</td></tr>
+                        <tr><td class="text-muted">Spread Medio</td><td class="mono">{{ "%.4f"|format(etf.SPREAD) if etf.SPREAD is not none else '—' }}</td></tr>
+                        <tr><td class="text-muted">AUM</td><td class="mono">{{ "%.1f"|format(etf.AUM_MLN) if etf.AUM_MLN is not none else '—' }} M€</td></tr>
+                        <tr>
+                            <td colspan="2" style="background:var(--slate-100); font-weight:600; font-size:0.75rem; text-transform:uppercase; color:var(--slate-500)">
+                                Punteggi Scoring Model (0-10)
+                            </td>
+                        </tr>
+                        <tr><td class="text-muted">P. Tracking Diff.</td><td>{{ "%.1f"|format(etf.P_TD) if etf.P_TD is not none else '—' }}</td></tr>
+                        <tr><td class="text-muted">P. Tracking Error</td><td>{{ "%.1f"|format(etf.P_TE) if etf.P_TE is not none else '—' }}</td></tr>
+                        <tr><td class="text-muted">P. TE 1Y</td><td>{{ "%.1f"|format(etf.P_TE_1Y) if etf.P_TE_1Y is not none else '—' }}</td></tr>
+                        <tr><td class="text-muted">P. TE 3Y</td><td>{{ "%.1f"|format(etf.P_TE_3Y) if etf.P_TE_3Y is not none else '—' }}</td></tr>
+                        <tr><td class="text-muted">P. Spread</td><td>{{ "%.1f"|format(etf.P_SPREAD) if etf.P_SPREAD is not none else '—' }}</td></tr>
+                        <tr><td class="text-muted">P. Replica</td><td>{{ "%.1f"|format(etf.P_REPLICA) if etf.P_REPLICA is not none else '—' }}</td></tr>
+                        <tr><td class="text-muted">P. AUM</td><td>{{ "%.1f"|format(etf.P_AUM) if etf.P_AUM is not none else '—' }}</td></tr>
+                        <tr><td class="text-muted">P. Commissioni</td><td>{{ "%.1f"|format(etf.P_COMM) if etf.P_COMM is not none else '—' }}</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Peers in same category -->
+<div class="card mb-4">
+    <div class="card-header">Top 10 nella stessa Categoria: {{ etf.CATEGORIA }}</div>
+    <div class="card-body p-0">
+        <table class="table table-sm table-hover mb-0">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>ISIN</th>
+                    <th>Nome</th>
+                    <th class="text-end">Score Finale</th>
+                    <th class="text-end">TER</th>
+                    <th class="text-end">AUM M€</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in peers %}
+                <tr class="{% if p.ISIN == etf.ISIN %}table-active{% endif %}">
+                    <td>{{ loop.index }}</td>
+                    <td class="mono" style="font-size:0.78rem"><a href="/etf/{{ p.ISIN }}" class="etf-name-link">{{ p.ISIN }}</a></td>
+                    <td><a href="/etf/{{ p.ISIN }}" class="etf-name-link">{{ p.NOME }}</a></td>
+                    <td class="text-end">
+                        {% if p.SCORE_FINALE is not none and p.SCORE_FINALE >= 8 %}
+                        <span class="score-badge score-high">{{ "%.2f"|format(p.SCORE_FINALE) }}</span>
+                        {% elif p.SCORE_FINALE is not none and p.SCORE_FINALE >= 4 %}
+                        <span class="score-badge score-mid">{{ "%.2f"|format(p.SCORE_FINALE) }}</span>
+                        {% elif p.SCORE_FINALE is not none %}
+                        <span class="score-badge score-low">{{ "%.2f"|format(p.SCORE_FINALE) }}</span>
+                        {% else %}
+                        <span class="score-badge score-na">—</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end mono">{{ "%.2f"|format(p.TER) if p.TER is not none else '—' }}%</td>
+                    <td class="text-end mono">{{ "%.1f"|format(p.AUM_MLN) if p.AUM_MLN is not none else '—' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Distribution Charts -->
+<div class="row g-3 mb-4">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                Posizionamento Score — Categoria: <span id="catName">{{ etf.CATEGORIA }}</span>
+                <span id="catPercentile" class="badge bg-primary ms-2" style="font-size:0.72rem"></span>
+            </div>
+            <div class="card-body">
+                <div style="height:240px; position:relative">
+                    <canvas id="gaussCatChart"></canvas>
+                </div>
+                <div id="gaussCatInfo" class="text-muted text-center mt-2" style="font-size:0.8rem"></div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                Posizionamento Score — Universo Totale
+                <span id="globalPercentile" class="badge bg-primary ms-2" style="font-size:0.72rem"></span>
+            </div>
+            <div class="card-body">
+                <div style="height:240px; position:relative">
+                    <canvas id="gaussGlobalChart"></canvas>
+                </div>
+                <div id="gaussGlobalInfo" class="text-muted text-center mt-2" style="font-size:0.8rem"></div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const ETF = {{ etf|tojson }};
+
+// Radar chart for individual ETF
+const labels = ['Track. Diff.', 'TE 1Y', 'TE 3Y', 'Spread', 'Replica', 'AUM', 'Commissioni'];
+const keys = ['P_TD', 'P_TE_1Y', 'P_TE_3Y', 'P_SPREAD', 'P_REPLICA', 'P_AUM', 'P_COMM'];
+const values = keys.map(k => ETF[k] != null ? ETF[k] : 0);
+
+new Chart(document.getElementById('detailRadar'), {
+    type: 'radar',
+    data: {
+        labels: labels,
+        datasets: [{
+            label: 'Punteggio',
+            data: values,
+            borderColor: 'rgba(59, 130, 246, 0.8)',
+            backgroundColor: 'rgba(59, 130, 246, 0.15)',
+            borderWidth: 2,
+            pointRadius: 5,
+            pointBackgroundColor: 'rgba(59, 130, 246, 1)',
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+            r: {
+                min: 0, max: 10,
+                ticks: { stepSize: 2 },
+                pointLabels: { font: { size: 11, weight: '500' } },
+                grid: { color: 'rgba(0,0,0,0.06)' },
+            }
+        },
+        plugins: { legend: { display: false } }
+    }
+});
+
+// Gaussian distribution charts
+const ISIN_CURRENT = ETF.ISIN;
+
+function gaussPDF(x, mean, std) {
+    if (std <= 0) return 0;
+    return (1 / (std * Math.sqrt(2 * Math.PI))) * Math.exp(-0.5 * ((x - mean) / std) ** 2);
+}
+
+function computePercentile(scores, etfScore) {
+    const below = scores.filter(s => s < etfScore).length;
+    return Math.round((below / scores.length) * 100);
+}
+
+function buildGaussChart(canvasId, dist, etfScore, color) {
+    const { mean, std, n } = dist;
+    const xMin = Math.max(0, mean - 4 * std);
+    const xMax = Math.min(10, mean + 4 * std);
+    const nPts = 200;
+    const step = (xMax - xMin) / nPts;
+
+    const xAll = [], yAll = [], xLeft = [], yLeft = [];
+    for (let i = 0; i <= nPts; i++) {
+        const x = xMin + i * step;
+        const y = gaussPDF(x, mean, std);
+        xAll.push(parseFloat(x.toFixed(3)));
+        yAll.push(y);
+        if (x <= (etfScore || mean)) {
+            xLeft.push(parseFloat(x.toFixed(3)));
+            yLeft.push(y);
+        }
+    }
+    // Close the fill area
+    if (etfScore != null) {
+        xLeft.push(parseFloat((etfScore).toFixed(3)));
+        yLeft.push(0);
+    }
+
+    const percentile = etfScore != null ? computePercentile(dist.scores, etfScore) : null;
+
+    const colorRgb = color === 'blue' ? '59,130,246' : '16,185,129';
+
+    return new Chart(document.getElementById(canvasId), {
+        type: 'line',
+        data: {
+            labels: xAll,
+            datasets: [
+                {
+                    label: 'Distribuzione',
+                    data: yAll,
+                    borderColor: `rgba(${colorRgb}, 0.9)`,
+                    borderWidth: 2.5,
+                    pointRadius: 0,
+                    fill: false,
+                    tension: 0.4,
+                },
+                {
+                    label: 'Percentile',
+                    data: xAll.map((x, i) => x <= (etfScore || mean) ? yAll[i] : null),
+                    borderColor: `rgba(${colorRgb}, 0)`,
+                    backgroundColor: `rgba(${colorRgb}, 0.15)`,
+                    borderWidth: 0,
+                    pointRadius: 0,
+                    fill: 'origin',
+                    tension: 0.4,
+                    spanGaps: false,
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                x: {
+                    type: 'linear',
+                    min: Math.max(0, parseFloat((mean - 4*std).toFixed(1))),
+                    max: Math.min(10, parseFloat((mean + 4*std).toFixed(1))),
+                    grid: { color: '#f1f5f9' },
+                    ticks: { font: { size: 10 }, maxTicksLimit: 8 },
+                    title: { display: true, text: 'Score', font: { size: 10 }, color: '#94a3b8' }
+                },
+                y: {
+                    display: false,
+                    grid: { display: false }
+                }
+            },
+            plugins: {
+                legend: { display: false },
+                tooltip: { enabled: false },
+                annotation: {
+                    annotations: {
+                        etfLine: etfScore != null ? {
+                            type: 'line', scaleID: 'x', value: etfScore,
+                            borderColor: 'rgba(239,68,68,0.9)', borderWidth: 2.5,
+                            borderDash: [6,3],
+                            label: {
+                                display: true,
+                                content: `Score: ${etfScore.toFixed(2)}`,
+                                position: 'start',
+                                backgroundColor: 'rgba(239,68,68,0.85)',
+                                color: '#fff',
+                                font: { size: 10, weight: '600' },
+                                padding: { x: 5, y: 3 },
+                                yAdjust: 10
+                            }
+                        } : {},
+                        meanLine: {
+                            type: 'line', scaleID: 'x', value: mean,
+                            borderColor: 'rgba(100,116,139,0.5)', borderWidth: 1.5,
+                            borderDash: [3,3],
+                            label: {
+                                display: true,
+                                content: `μ: ${mean.toFixed(2)}`,
+                                position: 'end',
+                                backgroundColor: 'rgba(100,116,139,0.7)',
+                                color: '#fff',
+                                font: { size: 10 },
+                                padding: { x: 4, y: 2 },
+                                yAdjust: -10
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    });
+}
+
+function showFallback(canvasId, infoId, msg) {
+    const canvas = document.getElementById(canvasId);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '13px DM Sans, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(msg, canvas.offsetWidth / 2, 120);
+    document.getElementById(infoId).textContent = '';
+}
+
+fetch(`/api/etf/${ISIN_CURRENT}/distribution`)
+    .then(r => r.json())
+    .then(data => {
+        if (data.error) return;
+
+        // Category chart
+        if (data.category.n <= 1 || data.category.std === 0) {
+            showFallback('gaussCatChart', 'gaussCatInfo', 'Categoria con un solo ETF — distribuzione non disponibile');
+            document.getElementById('catPercentile').style.display = 'none';
+        } else {
+            const catPct = data.etf_score != null ? computePercentile(data.category.scores, data.etf_score) : null;
+            if (catPct != null) document.getElementById('catPercentile').textContent = `${catPct}° percentile`;
+            document.getElementById('gaussCatInfo').textContent =
+                `N = ${data.category.n} ETF · σ = ${data.category.std.toFixed(2)} · μ = ${data.category.mean.toFixed(2)}`;
+            buildGaussChart('gaussCatChart', data.category, data.etf_score, 'blue');
+        }
+
+        // Global chart
+        const gloPct = data.etf_score != null ? computePercentile(data.global.scores, data.etf_score) : null;
+        if (gloPct != null) document.getElementById('globalPercentile').textContent = `${gloPct}° percentile`;
+        document.getElementById('gaussGlobalInfo').textContent =
+            `N = ${data.global.n} ETF totali · σ = ${data.global.std.toFixed(2)} · μ = ${data.global.mean.toFixed(2)}`;
+        buildGaussChart('gaussGlobalChart', data.global, data.etf_score, 'green');
+    })
+    .catch(() => {});
+</script>
+{% endblock %}

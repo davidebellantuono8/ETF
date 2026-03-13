@@ -1,0 +1,314 @@
+{% extends "base.html" %}
+{% block title %}Screener — ETF Screener Pro{% endblock %}
+
+{% block content %}
+<div class="page-header d-flex justify-content-between align-items-end">
+    <div>
+        <h1>Screener ETF</h1>
+        <span class="subtitle">Filtra, ordina e seleziona ETF per il confronto</span>
+    </div>
+    <div class="d-flex gap-2">
+        <button id="btnExport" class="btn btn-outline-secondary btn-sm" onclick="exportCsv()">
+            ↓ Export CSV
+        </button>
+        <button id="btnCompare" class="btn btn-primary btn-sm" disabled onclick="goCompare()">
+            Confronta selezionati (<span id="compareCount">0</span>)
+        </button>
+    </div>
+</div>
+
+<!-- Filter Panel -->
+<div class="filter-panel">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-2">
+            <label for="fltAsset">Asset Class</label>
+            <select id="fltAsset" class="form-select form-select-sm">
+                <option value="">Tutte</option>
+                {% for ac in asset_classes %}
+                <option value="{{ ac }}">{{ ac }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label for="fltCategoria">Categoria</label>
+            <select id="fltCategoria" class="form-select form-select-sm">
+                <option value="">Tutte ({{ categories|length }})</option>
+                {% for cat in categories %}
+                <option value="{{ cat }}">{{ cat }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-1">
+            <label for="fltBand">Rating</label>
+            <select id="fltBand" class="form-select form-select-sm">
+                <option value="">Tutti</option>
+                {% for b in score_bands %}
+                <option value="{{ b }}">{{ b }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-1">
+            <label for="fltScoreMin">Score Min</label>
+            <input type="number" id="fltScoreMin" class="form-control form-control-sm" min="0" max="10" step="0.5" placeholder="0">
+        </div>
+        <div class="col-md-1">
+            <label for="fltScoreMax">Score Max</label>
+            <input type="number" id="fltScoreMax" class="form-control form-control-sm" min="0" max="10" step="0.5" placeholder="10">
+        </div>
+        <div class="col-md-1">
+            <label for="fltTerMax">TER Max %</label>
+            <input type="number" id="fltTerMax" class="form-control form-control-sm" min="0" max="5" step="0.05" placeholder="—">
+        </div>
+        <div class="col-md-1">
+            <label for="fltDistribuzione">Distribuzione</label>
+            <select id="fltDistribuzione" class="form-select form-select-sm">
+                <option value="">Tutte</option>
+                {% for d in distribuzione_options %}
+                <option value="{{ d }}">{{ d }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label for="fltValuta">Copertura Valutaria</label>
+            <select id="fltValuta" class="form-select form-select-sm">
+                <option value="">Tutte</option>
+                {% for v in valuta_options %}
+                <option value="{{ v }}">{{ v }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label for="fltSearch">Cerca (ISIN/Nome)</label>
+            <input type="text" id="fltSearch" class="form-control form-control-sm" placeholder="es. iShares, LU123...">
+        </div>
+        <div class="col-md-1">
+            <button class="btn btn-sm btn-primary w-100" onclick="loadData()">Filtra</button>
+        </div>
+    </div>
+</div>
+
+<!-- Results Table -->
+<div class="card">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table id="screenerTable" class="table table-sm table-hover mb-0" style="width:100%">
+                <thead>
+                    <tr>
+                        <th style="width:30px"><input type="checkbox" id="selectAll" class="compare-check"></th>
+                        <th>ISIN</th>
+                        <th>Nome</th>
+                        <th>Categoria</th>
+                        <th>Asset</th>
+                        <th class="text-end">Score</th>
+                        <th class="text-center">Rating</th>
+                        <th class="text-end">Sc. Glob</th>
+                        <th class="text-end">Sc. Cat</th>
+                        <th class="text-end">TER %</th>
+                        <th class="text-end">AUM M€</th>
+                        <th class="text-end">Spread</th>
+                        <th class="text-end">TD</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+    <div class="card-footer bg-transparent d-flex justify-content-between align-items-center">
+        <span id="resultCount" class="text-muted" style="font-size:0.85rem"></span>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let allData = [];
+let selectedISINs = new Set();
+let dt = null;
+
+function saveState() {
+    const state = {
+        cat: document.getElementById('fltCategoria').value,
+        asset: document.getElementById('fltAsset').value,
+        band: document.getElementById('fltBand').value,
+        scoreMin: document.getElementById('fltScoreMin').value,
+        scoreMax: document.getElementById('fltScoreMax').value,
+        terMax: document.getElementById('fltTerMax').value,
+        search: document.getElementById('fltSearch').value,
+        distribuzione: document.getElementById('fltDistribuzione').value,
+        valuta: document.getElementById('fltValuta').value,
+        selectedISINs: Array.from(selectedISINs),
+    };
+    sessionStorage.setItem('screenerState', JSON.stringify(state));
+}
+
+function restoreState() {
+    const saved = sessionStorage.getItem('screenerState');
+    if (!saved) return false;
+    try {
+        const s = JSON.parse(saved);
+        if (s.cat) document.getElementById('fltCategoria').value = s.cat;
+        if (s.asset) document.getElementById('fltAsset').value = s.asset;
+        if (s.band) document.getElementById('fltBand').value = s.band;
+        if (s.scoreMin) document.getElementById('fltScoreMin').value = s.scoreMin;
+        if (s.scoreMax) document.getElementById('fltScoreMax').value = s.scoreMax;
+        if (s.terMax) document.getElementById('fltTerMax').value = s.terMax;
+        if (s.search) document.getElementById('fltSearch').value = s.search;
+        if (s.distribuzione) document.getElementById('fltDistribuzione').value = s.distribuzione;
+        if (s.valuta) document.getElementById('fltValuta').value = s.valuta;
+        if (s.selectedISINs) s.selectedISINs.forEach(isin => selectedISINs.add(isin));
+        return true;
+    } catch(e) { return false; }
+}
+
+function loadData() {
+    const params = new URLSearchParams();
+    const cat = document.getElementById('fltCategoria').value;
+    const asset = document.getElementById('fltAsset').value;
+    const band = document.getElementById('fltBand').value;
+    const scoreMin = document.getElementById('fltScoreMin').value;
+    const scoreMax = document.getElementById('fltScoreMax').value;
+    const terMax = document.getElementById('fltTerMax').value;
+    const search = document.getElementById('fltSearch').value;
+    const distribuzione = document.getElementById('fltDistribuzione').value;
+    const valuta = document.getElementById('fltValuta').value;
+
+    if (cat) params.set('categoria', cat);
+    if (asset) params.set('asset_class', asset);
+    if (band) params.set('score_band', band);
+    if (scoreMin) params.set('score_min', scoreMin);
+    if (scoreMax) params.set('score_max', scoreMax);
+    if (terMax) params.set('ter_max', terMax);
+    if (search) params.set('search', search);
+    if (distribuzione) params.set('distribuzione', distribuzione);
+    if (valuta) params.set('valuta', valuta);
+
+    fetch('/api/screener?' + params.toString())
+        .then(r => r.json())
+        .then(resp => {
+            allData = resp.data;
+            renderTable(allData);
+            document.getElementById('resultCount').textContent = `${resp.total} ETF trovati`;
+        });
+}
+
+function renderTable(data) {
+    if (dt) { dt.destroy(); }
+
+    const tbody = document.querySelector('#screenerTable tbody');
+    tbody.innerHTML = '';
+
+    data.forEach(row => {
+        const tr = document.createElement('tr');
+        const checked = selectedISINs.has(row.ISIN) ? 'checked' : '';
+        tr.innerHTML = `
+            <td><input type="checkbox" class="compare-check etf-check" data-isin="${row.ISIN}" ${checked}></td>
+            <td class="mono" style="font-size:0.78rem">${row.ISIN}</td>
+            <td><a href="/etf/${row.ISIN}" class="etf-name-link">${row.NOME || '—'}</a></td>
+            <td style="font-size:0.78rem">${row.CATEGORIA || '—'}</td>
+            <td><span class="badge bg-light text-dark border" style="font-size:0.7rem">${row.ASSET_CLASS || ''}</span></td>
+            <td class="text-end">${formatScore(row.SCORE_FINALE)}</td>
+            <td class="text-center">${bandBadge(row.SCORE_BAND)}</td>
+            <td class="text-end mono">${formatNumber(row.SCORE_GLOBALE)}</td>
+            <td class="text-end mono">${formatNumber(row.SCORE_CATEGORIA)}</td>
+            <td class="text-end mono">${row.TER != null ? row.TER.toFixed(2) : '—'}</td>
+            <td class="text-end mono">${formatAum(row.AUM_MLN)}</td>
+            <td class="text-end mono">${row.SPREAD != null ? row.SPREAD.toFixed(4) : '—'}</td>
+            <td class="text-end mono">${row.TRACKING_DIFF != null ? row.TRACKING_DIFF.toFixed(4) : '—'}</td>
+        `;
+        tbody.appendChild(tr);
+    });
+
+    dt = $('#screenerTable').DataTable({
+        pageLength: 50,
+        order: [[5, 'desc']],
+        language: {
+            search: "Cerca:",
+            lengthMenu: "Mostra _MENU_ righe",
+            info: "_START_ - _END_ di _TOTAL_",
+            paginate: { first: "«", last: "»", next: "›", previous: "‹" },
+            zeroRecords: "Nessun ETF trovato",
+        },
+        columnDefs: [
+            { orderable: false, targets: [0] },
+            { type: 'num', targets: [5, 7, 8, 9, 10, 11, 12] }
+        ],
+        dom: '<"row"<"col-sm-6"l><"col-sm-6"f>>rtip',
+    });
+
+    // Checkbox handlers
+    document.querySelectorAll('.etf-check').forEach(cb => {
+        cb.addEventListener('change', function() {
+            if (this.checked) {
+                selectedISINs.add(this.dataset.isin);
+            } else {
+                selectedISINs.delete(this.dataset.isin);
+            }
+            updateCompareBtn();
+        });
+    });
+}
+
+function updateCompareBtn() {
+    const n = selectedISINs.size;
+    document.getElementById('compareCount').textContent = n;
+    document.getElementById('btnCompare').disabled = n < 2;
+}
+
+function goCompare() {
+    if (selectedISINs.size < 2) return;
+    const isins = Array.from(selectedISINs).join(',');
+    window.location.href = '/compare?isins=' + encodeURIComponent(isins);
+}
+
+function exportCsv() {
+    const params = new URLSearchParams();
+    const cat = document.getElementById('fltCategoria').value;
+    const asset = document.getElementById('fltAsset').value;
+    const band = document.getElementById('fltBand').value;
+    const scoreMin = document.getElementById('fltScoreMin').value;
+    const scoreMax = document.getElementById('fltScoreMax').value;
+    const terMax = document.getElementById('fltTerMax').value;
+    const search = document.getElementById('fltSearch').value;
+    const distribuzione = document.getElementById('fltDistribuzione').value;
+    const valuta = document.getElementById('fltValuta').value;
+    if (cat) params.set('categoria', cat);
+    if (asset) params.set('asset_class', asset);
+    if (band) params.set('score_band', band);
+    if (scoreMin) params.set('score_min', scoreMin);
+    if (scoreMax) params.set('score_max', scoreMax);
+    if (terMax) params.set('ter_max', terMax);
+    if (search) params.set('search', search);
+    if (distribuzione) params.set('distribuzione', distribuzione);
+    if (valuta) params.set('valuta', valuta);
+    window.location.href = '/api/screener/export?' + params.toString();
+}
+
+// Select all
+document.getElementById('selectAll').addEventListener('change', function() {
+    const checked = this.checked;
+    document.querySelectorAll('.etf-check').forEach(cb => {
+        cb.checked = checked;
+        if (checked) selectedISINs.add(cb.dataset.isin);
+        else selectedISINs.delete(cb.dataset.isin);
+    });
+    updateCompareBtn();
+});
+
+// Enter key on search
+document.getElementById('fltSearch').addEventListener('keypress', function(e) {
+    if (e.key === 'Enter') loadData();
+});
+
+// Save state before navigating to ETF detail
+document.addEventListener('click', function(e) {
+    const link = e.target.closest('.etf-name-link');
+    if (link && link.href && link.href.includes('/etf/')) {
+        saveState();
+    }
+});
+
+// Load initial data (restore state if coming back from detail)
+restoreState();
+loadData();
+</script>
+{% endblock %}

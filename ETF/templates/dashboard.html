@@ -1,0 +1,330 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — ETF Screener Pro{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Dashboard</h1>
+    <span class="subtitle">Panoramica aggregata su {{ stats.total_etf }} ETF analizzati — Borsa Italiana</span>
+</div>
+
+<!-- KPI Row -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="card kpi-card">
+            <div class="kpi-label">ETF Analizzati</div>
+            <div class="kpi-value">{{ stats.total_etf }}</div>
+            <div class="kpi-sub">{{ stats.total_categories }} categorie</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card kpi-card" style="border-left-color: var(--score-high)">
+            <div class="kpi-label">Score Medio</div>
+            <div class="kpi-value">{{ stats.avg_score }}</div>
+            <div class="kpi-sub">Mediana: {{ stats.median_score }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card kpi-card" style="border-left-color: #10b981">
+            <div class="kpi-label">Eccellenti (≥8)</div>
+            <div class="kpi-value">{{ stats.band_counts.get('Eccellente', 0) }}</div>
+            <div class="kpi-sub">{{ "%.1f"|format(stats.band_counts.get('Eccellente', 0) / stats.total_etf * 100) }}% del totale</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card kpi-card" style="border-left-color: #ef4444">
+            <div class="kpi-label">Deboli (&lt;4)</div>
+            <div class="kpi-value">{{ stats.band_counts.get('Debole', 0) }}</div>
+            <div class="kpi-sub">{{ "%.1f"|format(stats.band_counts.get('Debole', 0) / stats.total_etf * 100) }}% del totale</div>
+        </div>
+    </div>
+</div>
+
+<!-- Charts Row -->
+<div class="row g-3 mb-4">
+    <!-- Score Distribution -->
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">Distribuzione Score Finale <small class="text-muted ms-2" style="font-size:0.72rem;font-weight:400">Debole &lt;4 · Sufficiente 4–6 · Buono 6–8 · Eccellente ≥8</small></div>
+            <div class="card-body">
+                <div class="chart-container">
+                    <canvas id="scoreDistChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+    <!-- Asset Class Distribution -->
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">ETF per Asset Class</div>
+            <div class="card-body">
+                <div class="chart-container">
+                    <canvas id="assetDistChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+    <!-- Avg Score by Asset -->
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">Score Medio per Asset Class</div>
+            <div class="card-body">
+                <div class="chart-container">
+                    <canvas id="assetScoreChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Top 10 ETF Table -->
+<div class="row g-3 mb-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span>Top 10 ETF — Score più alto</span>
+                <a href="/screener" class="btn btn-sm btn-outline-primary">Vedi tutti →</a>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>ISIN</th>
+                                <th>Nome</th>
+                                <th>Categoria</th>
+                                <th class="text-end">Score Finale</th>
+                                <th class="text-end">Score Globale</th>
+                                <th class="text-end">Score Cat.</th>
+                                <th class="text-end">TER</th>
+                                <th class="text-end">AUM (M€)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for etf in stats.top10 %}
+                            <tr>
+                                <td class="mono">{{ loop.index }}</td>
+                                <td><a href="/etf/{{ etf.ISIN }}" class="etf-name-link mono" style="font-size:0.8rem">{{ etf.ISIN }}</a></td>
+                                <td><a href="/etf/{{ etf.ISIN }}" class="etf-name-link">{{ etf.NOME }}</a></td>
+                                <td><span class="badge bg-light text-dark border" style="font-size:0.75rem">{{ etf.CATEGORIA }}</span></td>
+                                <td class="text-end">
+                                    {% if etf.SCORE_FINALE >= 8 %}
+                                    <span class="score-badge score-high">{{ "%.2f"|format(etf.SCORE_FINALE) }}</span>
+                                    {% elif etf.SCORE_FINALE >= 4 %}
+                                    <span class="score-badge score-mid">{{ "%.2f"|format(etf.SCORE_FINALE) }}</span>
+                                    {% else %}
+                                    <span class="score-badge score-low">{{ "%.2f"|format(etf.SCORE_FINALE) }}</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end mono">{{ "%.2f"|format(etf.SCORE_GLOBALE) if etf.SCORE_GLOBALE is not none else '—' }}</td>
+                                <td class="text-end mono">{{ "%.2f"|format(etf.SCORE_CATEGORIA) if etf.SCORE_CATEGORIA is not none else '—' }}</td>
+                                <td class="text-end mono">{{ "%.2f"|format(etf.TER) if etf.TER is not none else '—' }}%</td>
+                                <td class="text-end mono">{{ "%.1f"|format(etf.AUM_MLN) if etf.AUM_MLN is not none else '—' }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Top Categories -->
+<div class="row g-3 mb-4">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">Top 15 Categorie — Per numero ETF</div>
+            <div class="card-body">
+                <div class="chart-container" style="height:350px">
+                    <canvas id="topCatCountChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">Top 15 Categorie — Score medio più alto (min. 3 ETF)</div>
+            <div class="card-body">
+                <div class="chart-container" style="height:350px">
+                    <canvas id="topCatScoreChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const STATS = {{ stats|tojson }};
+
+// Color palette
+const PALETTE = {
+    blue: 'rgba(59, 130, 246, 0.85)',
+    cyan: 'rgba(34, 211, 238, 0.85)',
+    green: 'rgba(16, 185, 129, 0.85)',
+    amber: 'rgba(245, 158, 11, 0.85)',
+    red: 'rgba(239, 68, 68, 0.85)',
+    purple: 'rgba(139, 92, 246, 0.85)',
+    indigo: 'rgba(99, 102, 241, 0.85)',
+    teal: 'rgba(20, 184, 166, 0.85)',
+};
+const COLORS_ARRAY = Object.values(PALETTE);
+
+Chart.defaults.font.family = "'DM Sans', sans-serif";
+Chart.defaults.font.size = 12;
+Chart.defaults.color = '#64748b';
+
+// 1. Score Distribution Bar Chart
+new Chart(document.getElementById('scoreDistChart'), {
+    type: 'bar',
+    data: {
+        labels: STATS.score_distribution.map(d => d.range),
+        datasets: [{
+            label: 'N. ETF',
+            data: STATS.score_distribution.map(d => d.count),
+            backgroundColor: [PALETTE.red, PALETTE.amber, PALETTE.blue, PALETTE.cyan, PALETTE.green],
+            borderRadius: 4,
+            borderWidth: 0,
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+            y: { grid: { color: '#f1f5f9' }, ticks: { stepSize: 100 } },
+            x: { grid: { display: false } }
+        }
+    }
+});
+
+// 2. Asset Class Doughnut
+const assetData = STATS.asset_distribution.sort((a,b) => b.count - a.count);
+new Chart(document.getElementById('assetDistChart'), {
+    type: 'doughnut',
+    data: {
+        labels: assetData.map(d => d.ASSET_CLASS),
+        datasets: [{
+            data: assetData.map(d => d.count),
+            backgroundColor: COLORS_ARRAY.slice(0, assetData.length),
+            borderWidth: 2,
+            borderColor: '#fff',
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+            legend: { position: 'right', labels: { boxWidth: 12, padding: 8, font: { size: 11 } } },
+        },
+        cutout: '55%',
+    }
+});
+
+// 3. Avg Score by Asset Class
+new Chart(document.getElementById('assetScoreChart'), {
+    type: 'bar',
+    data: {
+        labels: assetData.map(d => d.ASSET_CLASS),
+        datasets: [{
+            label: 'Score Medio',
+            data: assetData.map(d => d.avg_score ? d.avg_score.toFixed(2) : 0),
+            backgroundColor: COLORS_ARRAY.slice(0, assetData.length),
+            borderRadius: 4,
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        indexAxis: 'y',
+        plugins: {
+            legend: { display: false },
+            annotation: {
+                annotations: {
+                    avgLine: {
+                        type: 'line', scaleID: 'x', value: STATS.avg_score,
+                        borderColor: 'rgba(59,130,246,0.7)', borderWidth: 2, borderDash: [5,3],
+                        label: { display: true, content: `Media: ${STATS.avg_score}`, position: 'end',
+                            backgroundColor: 'rgba(59,130,246,0.8)', color:'#fff', font:{size:10}, padding:{x:4,y:2} }
+                    },
+                    midLine: {
+                        type: 'line', scaleID: 'x', value: 5,
+                        borderColor: 'rgba(100,116,139,0.4)', borderWidth: 1, borderDash: [3,3],
+                        label: { display: true, content: '5.0', position: 'start',
+                            backgroundColor: 'rgba(100,116,139,0.6)', color:'#fff', font:{size:10}, padding:{x:4,y:2} }
+                    }
+                }
+            }
+        },
+        scales: {
+            x: { min: 0, max: 10, grid: { color: '#f1f5f9' } },
+            y: { grid: { display: false }, ticks: { font: { size: 10 } } }
+        }
+    }
+});
+
+// 4. Top Categories by Count
+const topCats = STATS.top_categories;
+new Chart(document.getElementById('topCatCountChart'), {
+    type: 'bar',
+    data: {
+        labels: topCats.map(d => d.categoria.length > 30 ? d.categoria.substring(0,30)+'…' : d.categoria),
+        datasets: [{
+            label: 'N. ETF',
+            data: topCats.map(d => d.count),
+            backgroundColor: PALETTE.blue,
+            borderRadius: 3,
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        indexAxis: 'y',
+        plugins: { legend: { display: false } },
+        scales: {
+            x: { grid: { color: '#f1f5f9' } },
+            y: { grid: { display: false }, ticks: { font: { size: 10 } } }
+        }
+    }
+});
+
+// 5. Top Categories by Score
+const catScores = STATS.category_avg_scores;
+new Chart(document.getElementById('topCatScoreChart'), {
+    type: 'bar',
+    data: {
+        labels: catScores.map(d => d.categoria.length > 30 ? d.categoria.substring(0,30)+'…' : d.categoria),
+        datasets: [{
+            label: 'Score Medio',
+            data: catScores.map(d => d.avg_score ? d.avg_score.toFixed(2) : 0),
+            backgroundColor: PALETTE.green,
+            borderRadius: 3,
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        indexAxis: 'y',
+        plugins: {
+            legend: { display: false },
+            annotation: {
+                annotations: {
+                    avgLine: {
+                        type: 'line', scaleID: 'x', value: STATS.avg_score,
+                        borderColor: 'rgba(59,130,246,0.7)', borderWidth: 2, borderDash: [5,3],
+                        label: { display: true, content: `Media: ${STATS.avg_score}`, position: 'end',
+                            backgroundColor: 'rgba(59,130,246,0.8)', color:'#fff', font:{size:10}, padding:{x:4,y:2} }
+                    }
+                }
+            }
+        },
+        scales: {
+            x: { min: 0, max: 10, grid: { color: '#f1f5f9' } },
+            y: { grid: { display: false }, ticks: { font: { size: 10 } } }
+        }
+    }
+});
+</script>
+{% endblock %}

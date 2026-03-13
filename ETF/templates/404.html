@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}ETF non trovato — ETF Screener Pro{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column align-items-center justify-content-center" style="min-height: 50vh; text-align: center;">
+    <div style="font-size: 4rem; font-weight: 700; color: var(--slate-300); font-family: 'JetBrains Mono', monospace;">404</div>
+    <h2 style="color: var(--navy-900); margin-top: 0.5rem;">ETF non trovato</h2>
+    <p style="color: var(--slate-500); max-width: 400px;">
+        L'ISIN richiesto non esiste nel database o è stato rimosso.
+    </p>
+    <div class="d-flex gap-2 mt-3">
+        <a href="/screener" class="btn btn-primary btn-sm">Vai allo Screener</a>
+        <a href="/" class="btn btn-outline-secondary btn-sm">Dashboard</a>
+    </div>
+</div>
+{% endblock %}

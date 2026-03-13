@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<title>Report Confronto ETF</title>
+<style>
+    * { font-family: 'Segoe UI', Arial, sans-serif; font-size: 10pt; color: #1e293b; }
+    body { margin: 0; padding: 24px 32px; background: #fff; }
+    .report-header { border-bottom: 3px solid #1e3a5f; padding-bottom: 12px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: flex-end; }
+    .report-header h1 { font-size: 15pt; font-weight: 700; color: #0a1628; margin: 0 0 4px 0; }
+    .report-header .meta { font-size: 9pt; color: #64748b; }
+    .report-header .brand { font-size: 13pt; font-weight: 700; color: #3b82f6; }
+    .section-title { font-size: 9.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #475569; background: #f1f5f9; padding: 5px 10px; margin: 16px 0 8px 0; border-left: 3px solid #3b82f6; }
+    table { width: 100%; border-collapse: collapse; }
+    table td, table th { padding: 4px 8px; border-bottom: 1px solid #e2e8f0; font-size: 9.5pt; }
+    table th { font-weight: 600; color: #475569; font-size: 9pt; text-align: center; background: #f8fafc; }
+    table th.row-label { text-align: left; }
+    table td.row-label { font-weight: 500; color: #475569; font-size: 9pt; white-space: nowrap; }
+    table td.val { text-align: center; font-family: 'Courier New', monospace; }
+    .score-high { background: #ecfdf5; color: #065f46; padding: 1px 5px; border-radius: 3px; font-weight: 700; }
+    .score-mid { background: #fffbeb; color: #92400e; padding: 1px 5px; border-radius: 3px; font-weight: 700; }
+    .score-low { background: #fef2f2; color: #991b1b; padding: 1px 5px; border-radius: 3px; font-weight: 700; }
+    .band-ecc { background: #10b981; color: #fff; padding: 1px 6px; border-radius: 3px; font-size: 8.5pt; }
+    .band-buo { background: #3b82f6; color: #fff; padding: 1px 6px; border-radius: 3px; font-size: 8.5pt; }
+    .band-suf { background: #f59e0b; color: #fff; padding: 1px 6px; border-radius: 3px; font-size: 8.5pt; }
+    .band-deb { background: #ef4444; color: #fff; padding: 1px 6px; border-radius: 3px; font-size: 8.5pt; }
+    .divider-row td { background: #f1f5f9; font-weight: 700; font-size: 8.5pt; text-transform: uppercase; letter-spacing: 0.5px; color: #64748b; }
+    .best { background: #f0fdf4 !important; }
+    .footer { margin-top: 24px; padding-top: 8px; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-between; font-size: 8pt; color: #94a3b8; }
+    .print-btn { position: fixed; top: 16px; right: 16px; background: #3b82f6; color: #fff; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 11pt; font-weight: 600; z-index: 100; }
+    .etf-header { border-bottom: 3px solid; }
+    @media print {
+        .print-btn { display: none !important; }
+        body { padding: 8px 12px; }
+        @page { margin: 10mm 8mm; size: A4 landscape; }
+    }
+    tr:nth-child(even) { background: #fafafa; }
+    tr.divider-row { background: #f1f5f9 !important; }
+</style>
+</head>
+<body>
+<button class="print-btn" onclick="window.print()">🖨 Stampa / Salva PDF</button>
+
+<div class="report-header">
+    <div>
+        <div class="meta">REPORT CONFRONTO ETF &mdash; {{ report_date }}</div>
+        <h1>Analisi Comparativa — {{ etfs|length }} ETF</h1>
+        <div class="meta">{% for e in etfs %}<strong>{{ e.ISIN }}</strong>{% if not loop.last %} &nbsp;vs&nbsp; {% endif %}{% endfor %}</div>
+    </div>
+    <div class="brand">ETF Screener Pro</div>
+</div>
+
+{% set colors = ['#3b82f6','#ef4444','#10b981','#f59e0b','#8b5cf6','#14b8a6'] %}
+
+<table>
+    <thead>
+        <tr>
+            <th class="row-label" style="width:160px">Parametro</th>
+            {% for etf in etfs %}
+            <th class="etf-header" style="border-bottom-color: {{ colors[loop.index0 % colors|length] }}">
+                <div style="font-size:8.5pt; color:#64748b; font-family:'Courier New'">{{ etf.ISIN }}</div>
+                <div style="font-size:9pt">{{ etf.NOME[:35] if etf.NOME else '—' }}{% if etf.NOME and etf.NOME|length > 35 %}…{% endif %}</div>
+            </th>
+            {% endfor %}
+        </tr>
+    </thead>
+    <tbody>
+        <tr><td class="row-label">Categoria</td>{% for etf in etfs %}<td class="val" style="font-size:8.5pt">{{ etf.CATEGORIA or '—' }}</td>{% endfor %}</tr>
+        <tr><td class="row-label">Asset Class</td>{% for etf in etfs %}<td class="val">{{ etf.ASSET_CLASS or '—' }}</td>{% endfor %}</tr>
+        <tr class="divider-row"><td colspan="{{ etfs|length + 1 }}">Score</td></tr>
+        <tr><td class="row-label">Score Finale</td>{% for etf in etfs %}<td class="val">
+            {% if etf.SCORE_FINALE is not none %}
+                {% if etf.SCORE_FINALE >= 8 %}<span class="score-high">{{ "%.2f"|format(etf.SCORE_FINALE) }}</span>
+                {% elif etf.SCORE_FINALE >= 4 %}<span class="score-mid">{{ "%.2f"|format(etf.SCORE_FINALE) }}</span>
+                {% else %}<span class="score-low">{{ "%.2f"|format(etf.SCORE_FINALE) }}</span>{% endif %}
+            {% else %}—{% endif %}
+        </td>{% endfor %}</tr>
+        <tr><td class="row-label">Score Globale</td>{% for etf in etfs %}<td class="val">{{ "%.2f"|format(etf.SCORE_GLOBALE) if etf.SCORE_GLOBALE is not none else '—' }}</td>{% endfor %}</tr>
+        <tr><td class="row-label">Score Categoria</td>{% for etf in etfs %}<td class="val">{{ "%.2f"|format(etf.SCORE_CATEGORIA) if etf.SCORE_CATEGORIA is not none else '—' }}</td>{% endfor %}</tr>
+        <tr><td class="row-label">Rating</td>{% for etf in etfs %}<td class="val">
+            {% if etf.SCORE_BAND == 'Eccellente' %}<span class="band-ecc">{{ etf.SCORE_BAND }}</span>
+            {% elif etf.SCORE_BAND == 'Buono' %}<span class="band-buo">{{ etf.SCORE_BAND }}</span>
+            {% elif etf.SCORE_BAND == 'Sufficiente' %}<span class="band-suf">{{ etf.SCORE_BAND }}</span>
+            {% elif etf.SCORE_BAND == 'Debole' %}<span class="band-deb">{{ etf.SCORE_BAND }}</span>
+            {% else %}—{% endif %}
+        </td>{% endfor %}</tr>
+        <tr class="divider-row"><td colspan="{{ etfs|length + 1 }}">Costi e Liquidità</td></tr>
+        <tr><td class="row-label">TER %</td>{% for etf in etfs %}<td class="val">{{ "%.2f"|format(etf.TER) if etf.TER is not none else '—' }}{% if etf.TER is not none %}%{% endif %}</td>{% endfor %}</tr>
+        <tr><td class="row-label">AUM (M€)</td>{% for etf in etfs %}<td class="val">{{ "%.1f"|format(etf.AUM_MLN) if etf.AUM_MLN is not none else '—' }}</td>{% endfor %}</tr>
+        <tr><td class="row-label">Spread Bid/Ask</td>{% for etf in etfs %}<td class="val">{{ "%.4f"|format(etf.SPREAD) if etf.SPREAD is not none else '—' }}</td>{% endfor %}</tr>
+        <tr class="divider-row"><td colspan="{{ etfs|length + 1 }}">Efficienza di Tracking</td></tr>
+        <tr><td class="row-label">Tracking Difference</td>{% for etf in etfs %}<td class="val">{{ "%.4f"|format(etf.TRACKING_DIFF) if etf.TRACKING_DIFF is not none else '—' }}</td>{% endfor %}</tr>
+        <tr><td class="row-label">Tracking Error 1Y</td>{% for etf in etfs %}<td class="val">{{ "%.4f"|format(etf.TE_1Y) if etf.TE_1Y is not none else '—' }}</td>{% endfor %}</tr>
+        <tr><td class="row-label">Tracking Error 3Y</td>{% for etf in etfs %}<td class="val">{{ "%.4f"|format(etf.TE_3Y) if etf.TE_3Y is not none else '—' }}</td>{% endfor %}</tr>
+        <tr class="divider-row"><td colspan="{{ etfs|length + 1 }}">Punteggi per Parametro (0–10)</td></tr>
+        <tr><td class="row-label">P. Tracking Diff.</td>{% for etf in etfs %}<td class="val">{{ "%.1f"|format(etf.P_TD) if etf.P_TD is not none else '—' }}</td>{% endfor %}</tr>
+        <tr><td class="row-label">P. Tracking Error</td>{% for etf in etfs %}<td class="val">{{ "%.1f"|format(etf.P_TE) if etf.P_TE is not none else '—' }}</td>{% endfor %}</tr>
+        <tr><td class="row-label">P. TE 1Y</td>{% for etf in etfs %}<td class="val">{{ "%.1f"|format(etf.P_TE_1Y) if etf.P_TE_1Y is not none else '—' }}</td>{% endfor %}</tr>
+        <tr><td class="row-label">P. TE 3Y</td>{% for etf in etfs %}<td class="val">{{ "%.1f"|format(etf.P_TE_3Y) if etf.P_TE_3Y is not none else '—' }}</td>{% endfor %}</tr>
+        <tr><td class="row-label">P. Spread</td>{% for etf in etfs %}<td class="val">{{ "%.1f"|format(etf.P_SPREAD) if etf.P_SPREAD is not none else '—' }}</td>{% endfor %}</tr>
+        <tr><td class="row-label">P. Replica</td>{% for etf in etfs %}<td class="val">{{ "%.1f"|format(etf.P_REPLICA) if etf.P_REPLICA is not none else '—' }}</td>{% endfor %}</tr>
+        <tr><td class="row-label">P. AUM</td>{% for etf in etfs %}<td class="val">{{ "%.1f"|format(etf.P_AUM) if etf.P_AUM is not none else '—' }}</td>{% endfor %}</tr>
+        <tr><td class="row-label">P. Commissioni</td>{% for etf in etfs %}<td class="val">{{ "%.1f"|format(etf.P_COMM) if etf.P_COMM is not none else '—' }}</td>{% endfor %}</tr>
+        <tr class="divider-row"><td colspan="{{ etfs|length + 1 }}">Caratteristiche</td></tr>
+        <tr><td class="row-label">Distribuzione</td>{% for etf in etfs %}<td class="val">{{ etf.DISTRIBUZIONE or '—' }}</td>{% endfor %}</tr>
+        <tr><td class="row-label">Metodo di Replica</td>{% for etf in etfs %}<td class="val">{{ etf.REPLICA_METHOD or '—' }}</td>{% endfor %}</tr>
+        <tr><td class="row-label">Valuta</td>{% for etf in etfs %}<td class="val">{{ etf.VALUTA or '—' }}</td>{% endfor %}</tr>
+    </tbody>
+</table>
+
+<div class="footer">
+    <span>ETF Screener Pro — Modello di Scoring Proprietario — Borsa Italiana</span>
+    <span>Report generato il {{ report_date }}</span>
+</div>
+</body>
+</html>
